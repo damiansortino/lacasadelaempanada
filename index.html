@@ -2041,13 +2041,31 @@
       });
     });
 
+    let clearDayArmed = false;
+    let clearDayArmTimer = null;
     document.getElementById("clear-day-orders-btn").addEventListener("click", async () => {
-      if (!confirm("¿Seguro que querés borrar todas las ventas del día para iniciar una nueva jornada?\n\nEsto deja el listado en blanco y no modifica el saldo con el desarrollador.")) {
+      const btn = document.getElementById("clear-day-orders-btn");
+      if (!clearDayArmed) {
+        clearDayArmed = true;
+        btn.dataset.origHtml = btn.innerHTML;
+        btn.className = "inline-flex items-center gap-1.5 text-[11px] font-extrabold text-white bg-red-600 hover:bg-red-700 border border-red-700 px-3 py-1.5 rounded-xl transition shadow-sm";
+        btn.textContent = "Tocá de nuevo para confirmar";
+        showToast("Tocá otra vez para borrar todas las ventas del día (no toca tu saldo)", 4000);
+        clearTimeout(clearDayArmTimer);
+        clearDayArmTimer = setTimeout(() => {
+          clearDayArmed = false;
+          btn.className = "inline-flex items-center gap-1.5 text-[11px] font-bold text-red-700 bg-red-50 hover:bg-red-100 border border-red-200 px-3 py-1.5 rounded-xl transition";
+          btn.innerHTML = btn.dataset.origHtml || '<i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i> Nuevo día (borrar ventas)';
+          if (window.lucide) lucide.createIcons();
+        }, 4500);
         return;
       }
-      const btn = document.getElementById("clear-day-orders-btn");
+
+      clearTimeout(clearDayArmTimer);
+      clearDayArmed = false;
       btn.disabled = true;
-      const prevHtml = btn.innerHTML;
+      const prevHtml = btn.dataset.origHtml || btn.innerHTML;
+      btn.className = "inline-flex items-center gap-1.5 text-[11px] font-bold text-red-700 bg-red-50 border border-red-200 px-3 py-1.5 rounded-xl transition opacity-70";
       btn.textContent = "Vaciando...";
 
       if (config.apiUrl) {
