@@ -455,9 +455,15 @@
             <h3 class="text-base font-extrabold text-stone-900 leading-tight">Modo Operador</h3>
             <p class="text-[11px] text-stone-500 truncate mt-0.5">Gestioná pedidos, stock, portada y cobros.</p>
           </div>
-          <button id="close-admin-modal" type="button" aria-label="Cerrar panel" class="w-9 h-9 rounded-full bg-stone-100 hover:bg-stone-200 active:scale-95 text-stone-700 flex items-center justify-center shrink-0 transition">
-            <i data-lucide="x" class="w-4 h-4"></i>
-          </button>
+          <div class="flex items-center gap-1.5 shrink-0">
+            <button id="logout-op-btn" type="button" title="Cerrar sesión del operador" class="inline-flex items-center gap-1 text-[11px] font-bold text-stone-600 hover:text-red-600 bg-stone-100 hover:bg-red-50 px-2.5 h-9 rounded-full transition">
+              <i data-lucide="log-out" class="w-3.5 h-3.5"></i>
+              <span>Salir</span>
+            </button>
+            <button id="close-admin-modal" type="button" aria-label="Cerrar panel" class="w-9 h-9 rounded-full bg-stone-100 hover:bg-stone-200 active:scale-95 text-stone-700 flex items-center justify-center shrink-0 transition">
+              <i data-lucide="x" class="w-4 h-4"></i>
+            </button>
+          </div>
         </div>
         <div class="grid grid-cols-2 gap-2">
           <button id="toggle-delivery-enabled-btn" type="button" class="inline-flex items-center justify-center gap-1.5 text-xs font-extrabold px-3 py-2 rounded-xl border transition">
@@ -986,7 +992,28 @@
       recharges: []
     };
     let activeDevPin = "";
-    let activeOpPin = "";
+    const OP_SESSION_KEY = (typeof DEFAULT_CONFIG !== "undefined" ? (DEFAULT_CONFIG.storeId || "store") : "store") + "_op_session_v1";
+    const OP_SESSION_TTL_MS = 12 * 60 * 60 * 1000; // 12 horas
+    function saveOpSession(pin) {
+      try {
+        localStorage.setItem(OP_SESSION_KEY, JSON.stringify({ pin, ts: Date.now() }));
+      } catch (e) {}
+    }
+    function loadOpSession() {
+      try {
+        const raw = localStorage.getItem(OP_SESSION_KEY);
+        if (!raw) return "";
+        const s = JSON.parse(raw);
+        if (s && s.pin && (Date.now() - Number(s.ts || 0)) < OP_SESSION_TTL_MS) return String(s.pin);
+        localStorage.removeItem(OP_SESSION_KEY);
+      } catch (e) {}
+      return "";
+    }
+    function clearOpSession() {
+      activeOpPin = "";
+      try { localStorage.removeItem(OP_SESSION_KEY); } catch (e) {}
+    }
+    let activeOpPin = loadOpSession();
     let pendingRechargeReceipt = "";
 
     function isKioskAvailable() {
@@ -1845,6 +1872,7 @@
           const res = await apiPost({ action: "authOp", pin: val });
           if (res && res.ok) {
             activeOpPin = val;
+              saveOpSession(val);
             config.operatorPin = val;
             if (res.remoteConfig && typeof res.remoteConfig === "object") {
               Object.assign(config, res.remoteConfig, { apiUrl: config.apiUrl, storeId: config.storeId });
@@ -1877,6 +1905,7 @@
         return;
       }
       activeOpPin = val;
+              saveOpSession(val);
       document.getElementById("auth-modal").classList.add("hidden");
       openOperatorModal();
     }
@@ -2471,7 +2500,21 @@
       }
     });
 
-    document.getElementById("open-admin-btn").addEventListener("click", () => openAuthModal("operator"));
+    document.getElementById("open-admin-btn").addEventListener("click", () => {
+      if (activeOpPin || loadOpSession()) {
+        if (!activeOpPin) activeOpPin = loadOpSession();
+        openOperatorModal();
+        if (typeof fetchLatestOrdersFromCloud === "function") fetchLatestOrdersFromCloud(false);
+      } else {
+        openAuthModal("operator");
+      }
+    });
+    document.getElementById("logout-op-btn").addEventListener("click", () => {
+      clearOpSession();
+      stopOrdersPolling();
+      document.getElementById("admin-modal").classList.add("hidden");
+      showToast("Sesión de operador cerrada");
+    });
     document.getElementById("close-admin-modal").addEventListener("click", () => {
       stopOrdersPolling();
       document.getElementById("admin-modal").classList.add("hidden");
@@ -2705,8 +2748,6 @@
       if (window.lucide) lucide.createIcons();
       btn.disabled = false;
       btn.textContent = prevText;
-      stopOrdersPolling();
-      document.getElementById("admin-modal").classList.add("hidden");
       showToast(cloudSaved ? "Cambios guardados en la nube ✓" : ("Guardado local (nube: " + (lastCloudSyncError || "error") + ")"));
     });
 
